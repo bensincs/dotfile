@@ -1,4 +1,4 @@
-// All four scenes in one video: clay, chalkboard, code and a web app. Self-contained: the code and
+// Four scenes in one video: clay, offline Excalidraw sketches, code and a web app. Self-contained: the code and
 // the app are the storyboard page beside this file. From any scratch folder:
 //
 //   node <skill-dir>/scripts/narrate.mjs <skill-dir>/examples/all-scenes.demo.mjs --draft --out ./narrated-examples
@@ -10,7 +10,7 @@ export default {
   name: 'all-scenes',
   url: new URL('./app/index.html', import.meta.url).href,
   transition: 'fade',
-  intro: { title: 'Four kinds of scene', subtitle: 'Clay, chalk, code and web, in one narrated video' },
+  intro: { title: 'Four kinds of scene', subtitle: 'Clay, Excalidraw, code and web, in one narrated video' },
   outro: { title: 'Mix and match', subtitle: 'One spec, one narrator, four scenes' },
   code: { root: here },
   clay: {
@@ -31,15 +31,15 @@ export default {
     { say: 'Pip, the director, picks up the clay block and carries it into the studio.', clay: [{ carry: 'clay', by: 'pip', into: 'studio' }] },
     { say: 'And the lights come on.', clay: [{ glow: 'studio' }, { turn: 'pip', to: 'camera', with: true }, { cheer: 'pip' }, { smoke: 'studio', with: true }] },
 
-    // Chalkboard: the structure.
-    { chapter: 'idea', say: 'A spec lists the steps. Capture records each one, and compose adds the voice.', draw: [
+    // Excalidraw: cached layers, revealed offline on the narration clock.
+    { chapter: 'idea', say: 'A spec lists the steps. Capture records each one, and compose adds the voice.', sketch: [
       { box: 'spec', id: 'spec', at: [330, 420] },
       { arrow: ['spec', 'capture'] },
       { box: 'capture', id: 'capture', at: [800, 420] },
       { arrow: ['capture', 'compose'] },
       { box: 'compose', id: 'compose', at: [1270, 420] },
     ] },
-    { say: 'The result is one video, with captions.', draw: [{ note: 'video.mp4 + captions', at: [1270, 560] }, { underline: 'compose' }] },
+    { say: 'The result is one video, with captions.', sketch: [{ note: 'video.mp4 + captions', at: [1270, 560] }, { underline: 'compose' }] },
 
     // Code: real lines, highlighted as they are explained.
     { chapter: 'code', say: 'Here is the storyboard page. Clicking Render runs this handler.', code: 'app/index.html:38-42' },

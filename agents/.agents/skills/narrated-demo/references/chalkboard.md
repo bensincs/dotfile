@@ -1,83 +1,92 @@
-# Chalkboard scenes
+# Excalidraw sketches and pre-rendered scenes
 
-A chalkboard explains an idea before, or instead of, showing a product: structures, flows, architectures, before/after comparisons. It draws itself stroke by stroke while the narrator speaks, with a piece of chalk following each line.
+Use **Excalidraw sketches** for informal structure, boxes and arrows, comparisons, notes and simple 2D motion. They replace the old chalkboard renderer. Use **clips** for elaborate animations or artwork already rendered elsewhere. Keep Azure `diagram` scenes for official icons, network boundaries, automatic routing and layout checks; keep `clay` when real 3D storytelling matters.
 
-## Where it fits
+Neither scene needs an Excalidraw account. The CLI renders artwork locally; narrated-demo supplies animation timing. Nothing joins or uploads to a collaboration room.
 
-- Any step with `draw`, `erase` or `board: true` happens on the board. A following step with only `say` holds on the board.
-- **Board, then product:** start with board steps, then app steps. The app opens at the spec's `url` the first time the video shows it, and keeps its state while the video visits the board.
-- **Board-only video:** leave out `url`.
-- **Back to the board later:** another `draw` step returns to it. The board starts empty at each chapter and whenever the video comes back to it.
-- **Board or clay?** The board is for precise structure (boxes, arrows, numbers). For a story with characters and things moving between places, use a clay scene (`clay.md`).
+## Sketch steps
 
 ```js
 export default {
-  name: 'how-it-works',
-  board: { theme: 'graphite' },          // optional; see Themes
-  url: 'http://localhost:3000/auth/login', // only needed once the video shows the app
+  sketch: { theme: 'dark', colors: { accent: '#6ee7d5' } },
   steps: [
-    { say: 'Three services handle every request.', draw: [
+    { chapter: 'idea', say: 'A request moves from the gateway to the service.', sketch: [
       { title: 'Request flow' },
-      { box: 'Gateway', id: 'gw', at: [300, 400] },
+      { box: 'Gateway', id: 'gw', at: [350, 400] },
       { arrow: ['gw', 'api'] },
-      { box: 'API', id: 'api', at: [800, 400] },
+      { box: 'API', id: 'api', at: [1050, 400] },
     ] },
-    { say: 'Now let us see it running.' },  // holds on the board
-    { say: 'Sign in as an admin.', async do(d) { await d.type('#email', 'admin@example.com'); } },
+    { say: 'The service keeps the details private.', sketch: [
+      { note: 'Private', at: 'api', side: 'below', reveal: 'fade' },
+      { circle: 'api' },
+    ] },
+    { say: 'Now let us see the real application.' }, // holds the sketch
   ],
 };
 ```
 
-## Timing
+- Prefer `sketch: [...]` for new steps. Existing `draw: [...]`, `board: true`, `scene: 'board'`, `scene: 'chalkboard'` and `spec.board` remain aliases. `scene: 'sketch'` explicitly holds a sketch.
+- The canvas is **1600 × 900**. Keep important content above **y = 800** for captions. Leave room for name cards too.
+- Items in a step reveal in order, sharing its spoken line's duration. A silent step uses `ms`, default 1.2 seconds per item. One to four items per step is best.
+- Say-only steps hold on the current scene. Returning from another scene or starting a chapter clears the sketch. `erase: true` clears it within a visit, reserving `eraseMs` (default 900 ms) before drawing new items. Erase is a clean reset, not a simulated chalk wipe.
+- Items default to a left-to-right **wipe reveal**, not stroke-by-stroke handwriting. `reveal: 'fade'` or `'pop'` changes the entrance. Chalk-following animation is retired; remove `chalk: true` from old options.
 
-- **Items in a step** draw in order and share the spoken line's time. Longer items get more of it.
-- **A step with no `say`** draws over `ms` (default 1.2 seconds an item).
-- **Pace:** keep 1–4 items in a step. One clear idea, one sentence and a few strokes.
-- **`erase: true`** wipes the board (default 0.9 s, `eraseMs` to change), then runs that step's `draw` on the clean board.
+## Drawing items
 
-## The grid
-
-- The board is **1600 × 900**: x runs left to right, y top to bottom, and `[800, 450]` is the centre.
-- Captions sit over the bottom ~90 units, so keep important content above **y = 800**.
-- Leave about 70 units between stacked boxes for an arrow, plus 46 more if the lower box has a `label`.
-- Useful rows for a three-level tree: y = 230, 440, 650. Columns for two items: x = 500 and 1100; for three: 400, 800, 1200.
-
-## Items
-
-Every item can take `color` (a theme colour name or any CSS colour). `id` lets later items point at it.
-
-| Item | Example | Notes |
+| Item | Example | Options |
 |---|---|---|
-| `title` | `{ title: 'Request flow' }` | Large heading at the top centre, underlined in the accent colour. `at` to move it. |
-| `box` | `{ box: 'API', id: 'api', at: [800, 400], label: 'Service' }` | Rough rectangle around text that sizes itself. `label` is small text above the box. `shape: 'ellipse'`, `w`, `h`, `size` (font, default 46). |
-| `text` | `{ text: 'p95 120ms', at: [800, 520], size: 32, align: 'left' }` | Hand-written text. `align` is `left`, `center` (default) or `right`. `rotate` in degrees. |
-| `note` | `{ note: 'Owner: Layla', at: [1100, 230] }` | Smaller, slightly tilted annotation, yellow by default. |
-| `arrow` | `{ arrow: ['gw', 'api'] }` or `{ arrow: [[100, 200], [300, 200]] }` | Between ids (stops at their edges and above labels) or points. `curve: 80` bends it. |
-| `line` | `{ line: [[170, 200], [170, 700]], dashed: true }` | Straight rough line. |
-| `circle` | `{ circle: 'api' }` or `{ circle: [800, 450, 60] }` | Rings an item to highlight it (accent colour by default), or draws a circle at `[cx, cy, r]`. |
-| `underline` | `{ underline: 'api' }` | Underlines an item. |
-| `tick` / `cross` | `{ tick: [1000, 400] }`, `{ cross: [800, 650] }` | Yes/no marks: accent tick, red cross. `size`. |
+| Title | `{ title: 'Request flow' }` | Centred at `[800, 90]`; `at`, `size` (64) |
+| Box | `{ box: 'API', id: 'api', at: [800, 400] }` | `w`, `h`, `size` (46), `shape: 'ellipse'`, `fill`, `textColor`; `label` above it |
+| Text | `{ text: '120 ms', at: [800, 520] }` | `size` (44), `align: 'left' | 'center' | 'right'`, `rotate` in degrees |
+| Note | `{ note: 'Private', at: 'api', side: 'below' }` | `size` (34), yellow by default; `side: 'left' | 'right' | 'above' | 'below'`, `gap`, `offset: [dx, dy]` |
+| Arrow | `{ arrow: ['gw', 'api'] }` | IDs or `[x, y]` points; `curve: 80` for a bend |
+| Line | `{ line: [[170, 200], [170, 700]], dashed: true }` | Points in canvas coordinates |
+| Circle | `{ circle: 'api' }` or `{ circle: [800, 450, 60] }` | Ring an item or `[cx, cy, radius]` |
+| Underline | `{ underline: 'api' }` | Highlight an existing item |
+| Tick / cross | `{ tick: [1100, 400] }` / `{ cross: [1100, 400] }` | `size`, `color` |
+| Move | `{ move: 'parcel', to: [1100, 400] }` | Smoothly moves an existing item's centre; reuses its rendered artwork |
 
-## Themes
+Every drawing item accepts `id`, `color`, and `reveal`. Colour names: `white`, `muted`, `accent`, `yellow`, `red`, `orange`, `blue`, `green`, `pink`; hex colours also work. IDs must be unique within a visit/reset. Boxes may be referenced by an arrow before their reveal in the same step. Moves do not drag previously drawn arrows or highlights along with the item; animate separate props for travelling packets.
+
+Options: `sketch: { theme: 'dark' | 'light', background: '#0c1222', colors: { accent: '#6ee7d5' } }`. Legacy `graphite`/`green` theme names are accepted, but now use the dark Excalidraw look rather than the old chalk texture.
+
+## Pre-rendered images and animation
+
+Use a local clip instead of rebuilding complex artwork for every video frame:
 
 ```js
-board: { theme: 'graphite' }   // default: dark graphite, white chalk, teal accent
-board: { theme: 'green' }      // classic green board, wooden frame, yellow accent
-board: { theme: 'graphite', colors: { accent: '#7aa2ff' }, board: '#18181b', boardEdge: '#0f0f12', frame: '#09090b' }
-board: { theme: 'graphite', chalk: true }   // show a piece of chalk following each stroke
+steps: [
+  { chapter: 'launch', say: 'A small sketch can carry a big idea.',
+    clip: { file: 'demos/assets/rocket.mp4', loop: true, fit: 'contain' } },
+  { say: 'The same artwork works throughout this explanation.' }, // playback continues
+  { chapter: 'architecture', say: 'Here is the complete design.',
+    clip: 'demos/assets/architecture.excalidraw' },
+]
 ```
 
-- **The chalk piece is off by default.** Strokes and lettering appear on their own, which reads as cleaner.
-- **`chalk: true`** shows a stick of chalk riding each stroke. Some audiences like it, but it can look artificial up close.
+- `clip: 'path'` is shorthand for `{ file: 'path' }`. Paths are relative to the **working directory**, like code and terminal paths. Store original artwork beside the demo, not in `/tmp` or the runtime cache.
+- Images: PNG, JPEG, WebP, SVG, `.excalidraw`. Animation: MP4, MOV, WebM, GIF. FFmpeg must support the chosen image/video codec.
+- `fit: 'contain'` (default) letterboxes; `'cover'` crops to fill. `background: '#0c1222'` sets the letterbox colour.
+- `start: 1.5` skips seconds from the beginning. `loop: true` repeats animation; without it, the last frame holds after the clip ends.
+- Each explicit `clip` step restarts playback. A say-only step continues the current clip; returning from another scene starts a new visit. Clip audio is ignored: narration remains the audio source.
+- A clip shares the narration duration; a silent clip step uses `ms` (default 2000). Use additional say-only steps for a longer explanation.
+- `.excalidraw` inputs are rendered once and cached. All input file contents participate in chapter fingerprints, so editing artwork invalidates its video cache.
 
-- **Colour names:** `white` (default ink), `muted`, `accent`, `yellow`, `red`, `orange`, `blue`, `green`, `pink`.
-- **Matching a brand:** override `accent` with the product's colour so the board and the app feel related.
+## Rendering strategy
 
-## Writing for the board
+1. Write the story and synthesize narration to obtain exact timings.
+2. Render each Excalidraw drawing item once with the official CLI, on a transparent fixed-size frame. Cache these assets and their editable `.excalidraw` source in `~/.cache/narrated-demo/sketches/`.
+3. Sample reveals and moves offline at the output frame rate. Reuse those assets; do not generate a complete Excalidraw scene per video frame. For richer motion, produce an MP4 externally and use a `clip` step.
+4. Pure sketch/clip chapters use a virtual clock: no real-time playback or screencast. Mixed chapters record app/code scenes normally, then render sketch/clip frames on the same timeline.
+5. The existing compositor adds narration, captions, name cards and transitions; the usual review follows.
 
-- **Draw what you say, as you say it.** If the line names three things, draw three things.
-- **Build up one diagram** over several steps rather than drawing a crowded board at once. Erase when the topic changes.
-- **Short labels:** 1–3 words in boxes, a short phrase in notes. The narration carries the detail.
-- **Highlight the takeaway last** with `circle`, `underline`, `tick` or `cross`.
-- **Preview the look without the voice:** `--silent` renders with the same timing but no audio, writing `<name>.silent.mp4`.
-- **Check frames:** before reporting, look at a frame after each step's drawing finishes. Look for overlaps, text running off the board, and captions covering content.
+Do not replace real product footage with an illustration that pretends to show working functionality. Live app/code annotations retain their lightweight overlay renderer, since they target changing DOM elements rather than static artwork.
+
+## Preview and review
+
+```bash
+node <skill-dir>/scripts/narrate.mjs demos/<name>.demo.mjs --stills
+node <skill-dir>/scripts/narrate.mjs demos/<name>.demo.mjs --draft
+```
+
+Inspect every contact sheet. Check labels, reveals, movement destinations, caption clearance and clip framing. Fix any reported sketch boundary warnings. A native `.excalidraw` file is static; only the exported video/GIF is animated.

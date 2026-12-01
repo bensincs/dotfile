@@ -26,7 +26,7 @@
         $('app').style.width = `${s.imgW}px`;
         $('app').style.transform = `translate(${s.tx}px, ${s.ty}px) scale(${s.zoom})`;
         $('url').textContent = s.url || '';
-      } else if (['board', 'clay', 'diagram', 'text'].includes(s.scene)) {
+      } else if (['board', 'clay', 'diagram', 'text', 'clip'].includes(s.scene)) {
         await load($('board'), 'board', s.src);
       }
       $('content').style.opacity = s.scene === 'title' ? 0 : s.fade;

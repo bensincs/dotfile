@@ -142,6 +142,13 @@ stow --target="$HOME" agents
 Run `/reload` in Pi to discover the shared skills. Changes under `~/.agents/`
 now land in this repo; review them before committing.
 
+The `narrated-demo` skill requires Node.js 22+ and FFmpeg. Its own setup script
+installs the pinned Excalidraw CLI and recording dependencies into
+`~/.cache/narrated-demo`, not globally. After updating an existing runtime, run
+`~/.agents/skills/narrated-demo/scripts/setup.sh --runtime-only`; this does not
+change Azure resources. Full-screen sketches render offline, and local image/video
+clips can be reused under narration. See the skill for Azure Speech setup.
+
 ### Rust CLI tools
 
 `tools/` is a Cargo workspace, not a Stow package. It currently contains the

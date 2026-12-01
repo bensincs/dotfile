@@ -2,7 +2,7 @@
 
 Clay scenes tell a story on a miniature plasticine set: characters walk, carry things, gesture and talk in speech bubbles while the narrator explains. Everything looks hand-moulded and lit like a miniature film set: soft fingerprinted plasticine, big soft shadows, ambient occlusion where things touch, a cool rim light, a gentle depth of field and a filmic finish. It moves like modern studio stop motion, with a subtle hand-touched shimmer. Frames render offline with three.js, so clay never stutters however busy the machine is.
 
-Use clay for **stories and analogies**: who does what, things travelling between places, before and after. Use the chalkboard for precise structure, and code or app scenes for the real thing.
+Use clay for **stories and analogies**: who does what, things travelling between places, before and after. Prefer offline Excalidraw sketches for 2D structure and simple motion; use Azure diagrams for precise architecture, and code or app scenes for the real thing. Choose clay only when the 3D story adds meaning.
 
 ```js
 export default {

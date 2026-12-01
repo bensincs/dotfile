@@ -8,11 +8,12 @@ A demo spec is an ES module whose default export describes one video. Everything
 | `code` | Real source files in VS Code, with lines highlighted | `code` | `code.md` |
 | `terminal` | Commands typed into a terminal, with scripted or real output | `terminal` | `text-terminal.md` |
 | `diagram` | A clean architecture diagram with Azure icons that builds up | `diagram` | `diagram.md` |
-| `board` | A chalkboard that draws itself as the narrator speaks | `draw`, `erase` or `board: true` | `chalkboard.md` |
+| `board` (sketch) | Excalidraw artwork, with offline reveals and 2D moves | `sketch`; legacy `draw`, `erase`, `board: true` | `chalkboard.md` |
+| `clip` | A pre-rendered local image, video or animation, sampled offline | `clip` | `chalkboard.md` |
 | `text` | Big kinetic text: a headline, number, list, quote or stats | `text` | `text-terminal.md` |
 | `clay` | A claymation miniature set with characters that act | `clay` | `clay.md` |
 
-A step with only `say` (or a persona) **holds on the scene before it**. `scene: '…'` forces one. A step can't mix scenes: give each its own step. Switching scenes is an instant cut (a soft dip with `transition: 'fade'`), and each scene keeps its own state: the app stays where it was while the video visits the board, the editor or the clay set.
+A step with only `say` (or a persona) **holds on the scene before it**. `scene: '…'` forces one. A step can't mix scenes: give each its own step. Switching scenes is an instant cut (a soft dip with `transition: 'fade'`), and the app/editor retain their state between visits. Sketches reset on a new visit/chapter; clips restart on a new visit.
 
 ```js
 // demos/stow.demo.mjs
@@ -50,7 +51,7 @@ export default {
   code: { root: '.' },                     // code scenes: see code.md
   terminal: { cwd: '.' },                  // terminal scenes: see text-terminal.md
   diagram: { nodes: {}, groups: {}, edges: [] }, // diagram scenes: see diagram.md
-  board: { theme: 'graphite' },            // chalkboard scenes: see chalkboard.md
+  sketch: { theme: 'dark' },              // offline Excalidraw scenes: see chalkboard.md
   text: { theme: 'dark' },                 // big text scenes: see text-terminal.md
   clay: { set: 'meadow', things: [] },     // clay scenes: see clay.md
   annotations: { colors: {} },             // colours for notes over the app
@@ -66,7 +67,7 @@ export default {
 
 ```js
 { say: 'Every package is a folder.', clay: [{ walk: 'pip', to: 'home' }] },       // clay
-{ say: 'Stow links each one into your home folder.', draw: [{ box: 'zsh', at: [500, 400] }] }, // board
+{ say: 'Stow links each one into your home folder.', sketch: [{ box: 'zsh', at: [500, 400] }] }, // board
 { say: 'This check runs first.', code: 'bootstrap.sh:84-89' },                      // code
 { say: 'Run it.', terminal: { cmd: './bootstrap.sh', output: '✔ done' } },           // terminal
 { say: 'Requests enter through Front Door.', diagram: ['users', 'fd', 'users->fd'] }, // diagram
@@ -83,7 +84,8 @@ export default {
 | `say` | The line spoken while the step runs |
 | `do(d)` | Actions in the app (see `web.md`). Not allowed on code or clay steps. |
 | `code` | Shows a file and highlights lines (see `code.md`) |
-| `draw`, `erase`, `board` | Chalkboard (see `chalkboard.md`) |
+| `sketch`, `erase` | Offline Excalidraw sketch; `draw`/`board` are legacy aliases (see `chalkboard.md`) |
+| `clip` | Local image, `.excalidraw`, MP4 or GIF; `{ file, start, loop, fit, background }` (see `chalkboard.md`) |
 | `clay`, `camera` | Claymation actions and the clay camera (see `clay.md`) |
 | `diagram` | Shows, flows, focuses, marks or notes parts of the diagram (see `diagram.md`) |
 | `text`, `terminal` | Big text, or commands in a terminal (see `text-terminal.md`) |
@@ -105,7 +107,7 @@ export default {
 - Each step starts its line and its action together.
 - The step ends when both have finished, then waits `pause` ms.
 - So a line never gets cut off, and a slow action never overlaps the next line.
-- Chalkboard drawing, diagram building, big text, terminal typing, clay acting and code notes **share the line's time**: they finish as the sentence does. Steps without a line use `ms`.
+- Excalidraw reveals/moves, clip playback, diagram building, big text, terminal typing, clay acting and code notes **share the line's time**: they finish as the sentence does. Steps without a line use `ms`.
 - To narrate a result, put the action in one step and the explanation in the next.
 
 ## Chapters: change one part, re-render one part
@@ -126,6 +128,7 @@ Each chapter's finished video is cached under a fingerprint of everything that s
 - the video's look settings
 - the skill's own code
 - code chapters: the contents of the files they show
+- clip chapters: the contents of referenced local media/artwork, including inherited clip steps
 - clay and diagram chapters: their set or diagram, and every clay or diagram step before them (both carry on from step to step)
 - app chapters: every earlier app chapter's actions
 
@@ -133,7 +136,7 @@ A render then does only what changed:
 
 | You change… | Re-recorded | Replayed off camera (fast) | Reused |
 |---|---|---|---|
-| A chalkboard, code or clay chapter | that chapter, without the app | nothing | everything else |
+| A sketch, clip, code or clay chapter | that chapter, without the app | nothing | everything else |
 | A file a code chapter shows | that chapter | nothing | everything else |
 | A clay or diagram step | that chapter and later clay or diagram chapters | nothing | the rest |
 | A terminal `run` command's real output | nothing, until you `--redo` the chapter | nothing | everything |
@@ -143,6 +146,7 @@ A render then does only what changed:
 
 - **Replay** runs earlier app chapters' actions with no narration waits, instant typing and no drawing. That's typically a few seconds per chapter.
 - **App state:** recording or replaying any app chapter needs the app in its starting state (a fresh server, for demos that create data). Other scenes don't touch the app.
+- **Offline:** pure sketch/clip chapters use a virtual clock rather than real-time playback. Mixed chapters render those scenes offline against the recording's timeline. Excalidraw artwork layers are cached separately from video chapters.
 - **Joining:** segments are joined without re-encoding. With `transition: 'fade'` each join is a soft dip; without it, a cut.
 - **Forcing it:** `--redo <chapter,...>` re-records chapters even if unchanged; `--fresh` ignores the whole cache.
 - **The cache** lives in `~/.cache/narrated-demo/chapters/<name>/`. Delete it to reclaim space.
@@ -167,7 +171,7 @@ personas: {
 The best videos follow one person doing one task, with the "why" before the "how":
 
 1. **Hook (one line):** the problem or the outcome. "Every repository, scanned for vulnerabilities."
-2. **The idea (optional, 15–40 s):** the mental model, as a clay story (people and things, warm), an architecture diagram (precise systems) or a chalkboard sketch (informal structure). Pick one per idea.
+2. **The idea (optional, 15–40 s):** the mental model, as a clay story (people and things, warm), an architecture diagram (precise systems) or an Excalidraw sketch (informal structure). Pick one per idea.
 3. **The person (name card):** who's doing this and why it matters to them.
 4. **The task (app or code, 30–90 s):**
    - One path, no detours.
@@ -179,7 +183,8 @@ The best videos follow one person doing one task, with the "why" before the "how
 Choosing scenes:
 - **Clay** for a story or analogy: who does what, things moving between places, before and after. Friendly, memorable, no detail.
 - **Diagram** for systems: Azure architectures, request paths, network boundaries. Precise and branded.
-- **Chalkboard** for informal structure: quick boxes and arrows, comparisons, notes.
+- **Excalidraw sketch** for informal structure, quick boxes and arrows, comparisons, notes and simple 2D motion. Prefer this over clay unless the third dimension helps.
+- **Clip** for elaborate pre-rendered animations or reusable artwork. Store assets beside the demo; paths are relative to the working directory. Playback is silent under narration.
 - **Big text** for the hook, a key number, a list, a quote, the takeaway. A few times a video at most.
 - **Code** for how something is built: one function or decision at a time.
 - **Terminal** for what to run, and what happens when you do.

@@ -15,7 +15,7 @@ const STUTTER_MS = 180;  // a gap this long while something moves reads as a stu
 const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-const label = step => (step.cut ? '(cut)' : step.say || (step.draw ? 'chalkboard' : step.diagram ? 'diagram' : step.text !== undefined ? 'text' : step.terminal !== undefined ? 'terminal' : step.clay ? 'clay' : step.code ? `code ${typeof step.code === 'string' ? step.code : step.code.file || ''}` : step.annotate ? 'notes' : 'action'));
+const label = step => (step.cut ? '(cut)' : step.say || (step.sketch || step.draw ? 'sketch' : step.clip !== undefined ? 'clip' : step.diagram ? 'diagram' : step.text !== undefined ? 'text' : step.terminal !== undefined ? 'terminal' : step.clay ? 'clay' : step.code ? `code ${typeof step.code === 'string' ? step.code : step.code.file || ''}` : step.annotate ? 'notes' : 'action'));
 const sceneOf = (cap, st) => cap.segments.filter(g => g.from <= st.start + 1).at(-1)?.scene || '';
 
 /** One row per on-camera step of a captured chapter, timed from the start of its video segment. */

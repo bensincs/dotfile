@@ -16,8 +16,8 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; font-fa
 body.bare #window { border-radius: 0; box-shadow: none; } body.bare #window .bar { display: none; }
 body.no-url[data-scene=app] #url { display: none; }
 #board { position: absolute; inset: 0; width: 1920px; height: 1080px; object-fit: contain; display: none; background: #0b0f0d; }
-body:is([data-scene=board], [data-scene=clay], [data-scene=diagram], [data-scene=text]) #board { display: block; }
-body:is([data-scene=board], [data-scene=clay], [data-scene=diagram], [data-scene=text]) #window { display: none; }
+body:is([data-scene=board], [data-scene=clay], [data-scene=diagram], [data-scene=text], [data-scene=clip]) #board { display: block; }
+body:is([data-scene=board], [data-scene=clay], [data-scene=diagram], [data-scene=text], [data-scene=clip]) #window { display: none; }
 body[data-scene=clay] #board { object-fit: cover; }
 /* Code: a title bar in the editor's own colours, showing the project and file. */
 /* Terminal: the same, with the shell and folder as its title. */

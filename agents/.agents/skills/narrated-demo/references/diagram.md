@@ -2,7 +2,7 @@
 
 Clean architecture diagrams with Microsoft's official Azure icons. You declare the diagram once; each step reveals parts of it as the narrator speaks, sends packets along request paths, zooms into an area, highlights, marks status and adds notes. The layout is a grid, so diagrams come out tidy without placing pixels.
 
-Use diagrams for **precise structure**: Azure architectures, data flows, network boundaries, before and after. Use the chalkboard for informal sketches, and clay for stories.
+Use diagrams for **precise structure**: Azure architectures, data flows, network boundaries, before and after. Use offline Excalidraw sketches for informal structure and simple 2D motion, and clay for stories.
 
 ```js
 export default {

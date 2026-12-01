@@ -6,7 +6,7 @@
 //   node narrate.mjs <demo.mjs> --review [--draft]   # redo the review of the last render, no re-render
 //   node narrate.mjs <demo.mjs> --redo <chapter,...>  # re-record chapters even if unchanged
 //   node narrate.mjs <demo.mjs> --fresh               # ignore every cached chapter
-//   node narrate.mjs <demo.mjs> --stills              # clay and diagram steps: a still of each, no capture
+//   node narrate.mjs <demo.mjs> --stills              # sketch, clip, clay and diagram previews
 //   node narrate.mjs --icons <words>         # search the Azure icons for diagram nodes
 //   node narrate.mjs --check                 # confirm speech synthesis works with the saved config
 //   node narrate.mjs --samples [voice,...] [--text "..."] [--out <dir>]   # audition voices
@@ -15,7 +15,7 @@
 //
 // 1. Voices every line with Azure AI Speech (cached in ~/.cache/narrated-demo/narration).
 // 2. Capture: plays the steps at double resolution; each step lasts as long as its line. Web apps,
-//    code (VS Code) and the chalkboard are browser pages; clay scenes render offline on the same clock.
+//    code (VS Code), diagrams and text are browser pages; sketches, clips and clay render offline.
 // 3. Compose: camera moves, window frame, full-screen board and clay, captions, name cards, title
 //    cards and fades, rendered frame by frame at 1920 x 1080 (960 x 540 for --draft), with the voice.
 // 4. Review: contact sheets and a report in <name>.review/. Videos land next to the spec.
@@ -29,8 +29,9 @@ import { CONFIG, RUNTIME, SKILL, die } from './lib/common.mjs';
 import {
   CHECK_VOICE, NO_VOICE, duration, loadConfig, samples, saveConfig, spoken, synthesise, voiceList,
 } from './lib/speech.mjs';
-import { boardPage } from './lib/board.mjs';
-import { capture, clayBudget } from './lib/capture.mjs';
+import { checkSketch, renderSketch } from './lib/sketch.mjs';
+import { checkClips, clipFingerprint, renderClips } from './lib/clip.mjs';
+import { capture, clayBudget, illustrationBudget } from './lib/capture.mjs';
 import { checkClay, clayStills } from './lib/clay.mjs';
 import { checkCode, codeRoot, codeTarget } from './lib/code.mjs';
 import { checkDiagram, diagramPage, diagramStills } from './lib/diagram.mjs';
@@ -127,7 +128,7 @@ if (!voice) die(NO_VOICE);
 const rate = spec.rate || '0%';
 const personas = spec.personas || {};
 for (const step of spec.steps) {
-  if (step.cut && (step.say || step.draw || step.annotate)) die('Cut steps run off camera: give them `do` only, no `say`, `draw` or `annotate`.');
+  if (step.cut && (step.say || step.draw || step.sketch || step.clip !== undefined || step.annotate)) die('Cut steps run off camera: give them `do` only, no `say`, `draw` or `annotate`.');
   for (const id of [step.persona, step.speaker].filter(Boolean)) {
     if (!personas[id]) die(`Step "${(step.say || '').slice(0, 40)}…" names persona "${id}", but spec.personas has no "${id}".`);
   }
@@ -141,6 +142,8 @@ checkClay(spec, spec.steps);
 checkDiagram(spec, spec.steps);
 checkText(spec.steps);
 checkTerminal(spec, spec.steps);
+checkSketch(spec, scenes);
+checkClips(spec, scenes);
 let lastFile;
 const codeTargets = spec.steps.map(step => (step.code ? (lastFile = codeTarget(step.code, lastFile).file, codeTarget(step.code, lastFile)) : null));
 
@@ -175,12 +178,12 @@ if (audioOnly) process.exit(0);
 // ---------- chapters ----------
 // A step with `chapter: 'name'` starts a chapter. Each chapter's video is cached under a fingerprint
 // of everything that shapes it, so a render only records and composes what changed. App chapters
-// also depend on the state every earlier app chapter created; chalkboard chapters depend on nothing.
-const boardUrl = scenes.includes('board') ? boardPage(spec.board) : null;
+// also depend on earlier app actions; sketch chapters reset independently.
 const diagramUrl = scenes.includes('diagram') ? diagramPage(spec) : null;
 const textUrl = scenes.includes('text') ? textPage(spec) : null;
 const terminalUrl = scenes.includes('terminal') ? terminalPage(spec) : null;
 const fps = Number(fpsOption || spec.fps || (draft ? 15 : 30));
+if (!Number.isFinite(fps) || fps <= 0 || fps > 120) die('--fps must be a positive number no greater than 120.');
 const captions = !noCaptions && spec.captions !== false;
 const hash = (...parts) => createHash('sha256').update(parts.join('\u0000')).digest('hex').slice(0, 20);
 const source = value => JSON.stringify(value ?? null, (k, v) => (typeof v === 'function' ? `fn:${v.toString()}` : v));
@@ -189,7 +192,7 @@ const engine = hash(...[...fs.readdirSync(path.join(SKILL, 'scripts', 'lib')).fi
   ...fs.readdirSync(path.join(SKILL, 'assets')).map(f => path.join('assets', f))]
   .sort().map(f => fs.readFileSync(path.join(SKILL, f), 'utf8')));
 const look = source({
-  viewport: spec.viewport, scale: spec.scale, colorScheme: spec.colorScheme, board: spec.board, annotations: spec.annotations, text: spec.text, terminal: spec.terminal,
+  viewport: spec.viewport, scale: spec.scale, colorScheme: spec.colorScheme, board: spec.board, sketch: spec.sketch, annotations: spec.annotations, text: spec.text, terminal: spec.terminal,
   frame: spec.frame, zoom: spec.zoom, transition: spec.transition, personas: spec.personas, cardMs: spec.cardMs, url: spec.url,
   tail: spec.tail, fps, draft, silent, captions,
 });
@@ -212,7 +215,28 @@ if (stills) {
     cards.push(...diagram.frames);
     warnings.push(...diagram.warnings);
   }
-  if (!cards.length) die('--stills previews clay and diagram steps, and this spec has neither.');
+  if (scenes.includes('board') || scenes.includes('clip')) {
+    let t = 0, segment = -1;
+    const windows = spec.steps.flatMap((step, index) => {
+      if (!['board', 'clip'].includes(scenes[index])) return [];
+      if (index === 0 || step.chapter || scenes[index-1] !== scenes[index]) segment = t;
+      const budget = illustrationBudget(step, lines[index]), start = t;
+      t += budget+(step.pause ?? 450);
+      return [{ index, start, end: t, budget, segment }];
+    });
+    const board = windows.filter(w => scenes[w.index] === 'board');
+    if (board.length) {
+      const sketch = await renderSketch({ spec, windows: board, segments: [], dir,
+        at: board.map(w => ({ t: w.start+w.budget, segment: w.segment })) });
+      sketch.frames.forEach((f, i) => cards.push({ index: board[i].index, file: f.file }));
+      warnings.push(...sketch.warnings);
+    }
+    for (const w of windows.filter(w => scenes[w.index] === 'clip')) {
+      const clip = await renderClips({ spec, windows: [{ ...w, end: w.start+1000, offset: w.budget*0.9 }], dir: path.join(dir, `clip-${w.index}`), draft: true, fps: 1 });
+      cards.push({ index: w.index, file: clip.frames[0].file });
+    }
+  }
+  if (!cards.length) die('--stills previews sketch, clip, clay and diagram steps; this spec has none.');
   cards.sort((a, b) => a.index - b.index);
   const files = await sheets(dir, cards.map(c => ({
     file: c.file, title: `#${c.index + 1}`, tag: scenes[c.index], text: spec.steps[c.index].say || '(no line)',
@@ -243,6 +267,8 @@ function shownFrom(ch) {
     extra.push(source(spec.diagram), source(spec.steps.slice(0, lastDiagram).map(s => s.diagram ?? null)));
     extra.push(fs.existsSync(path.join(ICON_DIR, 'SOURCE')) ? fs.readFileSync(path.join(ICON_DIR, 'SOURCE'), 'utf8') : '');
   }
+  const clips = ch.steps.filter(({ index }) => scenes[index] === 'clip').map(({ index }) => index);
+  if (clips.length) extra.push(clipFingerprint(spec, clips), source(clips.map(i => spec.steps.slice(0, i+1).filter(s => s.clip !== undefined).at(-1)?.clip)));
   return hash(...extra);
 }
 let state = hash(source(spec.url), source(spec.setup));
@@ -250,7 +276,7 @@ chapters.forEach((ch, i) => {
   ch.first = i === 0;
   ch.last = i === chapters.length - 1;
   ch.scenes = [...new Set(ch.steps.map(({ index }) => scenes[index]).filter(Boolean))];
-  // Code, chalkboard and clay chapters don't depend on (or change) the app's state.
+  // Offline illustrations and code chapters don't depend on (or change) the app's state.
   ch.stateless = ch.steps.every(({ step, index }) => isStateless(step, scenes[index]));
   const content = source([
     ch.steps.map(({ step, index }) => [step, scenes[index], lines[index] && [lines[index].text, lines[index].voice, lines[index].caption]]),
@@ -280,7 +306,7 @@ const recording = chapters.filter(ch => ch.mode === 'record');
 if (recording.length) {
   const frameRoot = path.join(RUNTIME, 'frames', `${name}-${process.pid}`);
   console.log('Capturing');
-  const captured = await capture({ spec, chapters, lines, scenes, codeTargets, frameRoot, headed, boardUrl, diagramUrl, textUrl, terminalUrl, draft })
+  const captured = await capture({ spec, chapters, lines, scenes, codeTargets, frameRoot, headed, fps, diagramUrl, textUrl, terminalUrl, draft })
     .catch(e => die(process.env.NARRATED_DEMO_DEBUG ? e.stack : e.message));
   for (const cap of captured) {
     const ch = cap.chapter;
@@ -332,8 +358,10 @@ const stamp = n => {
 };
 const srt = path.join(outDir, `${name}${draft ? '.draft' : ''}.srt`);
 fs.writeFileSync(srt, allCues.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.caption}\n`).join('\n'));
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-i', srt,
-  '-map', '0', '-map', '1', '-c', 'copy', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart', mp4]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list,
+  ...(allCues.length ? ['-i', srt] : []), '-map', '0', '-c', 'copy',
+  ...(allCues.length ? ['-map', '1', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng'] : []),
+  '-movflags', '+faststart', mp4]);
 fs.rmSync(list, { force: true });
 
 console.log(`\nVideo:     ${mp4} (${(duration(mp4) / 1000).toFixed(1)}s)`);

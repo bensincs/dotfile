@@ -35,17 +35,19 @@ die() { echo "error: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is missing. $2"; }
 step() { printf '\n==> %s\n' "$*"; }
 
-need node "Install Node.js 18 or later."
-need npm "Install Node.js 18 or later."
+need node "Install Node.js 22 or later."
+need npm "Install Node.js 22 or later."
+node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)' || die "Node.js 22 or later is required by Excalidraw CLI."
 need ffmpeg "Install it with: brew install ffmpeg"
 need ffprobe "Install it with: brew install ffmpeg"
 
 step "Installing the recording runtime in $runtime"
 mkdir -p "$runtime"
 [ -f "$runtime/package.json" ] || echo '{ "private": true }' > "$runtime/package.json"
-# three and Fredoka render claymation scenes; rough.js and Caveat draw the chalkboard.
+# Excalidraw renders cached sketch layers offline. rough.js/Caveat remain for live app/code notes.
+# three and Fredoka render claymation scenes.
 npm install --prefix "$runtime" --no-audit --no-fund --silent playwright@1 roughjs@4 @fontsource/caveat@5 \
-  three@0.170 @fontsource/fredoka@5
+  three@0.170 @fontsource/fredoka@5 @excalidraw/cli@1.1.2
 # Inter labels diagrams and big text; xterm.js and JetBrains Mono draw terminal scenes.
 npm install --prefix "$runtime" --no-audit --no-fund --silent @fontsource/inter@5 @xterm/xterm@5 @fontsource/jetbrains-mono@5
 node "$runtime/node_modules/playwright/cli.js" install ffmpeg >/dev/null

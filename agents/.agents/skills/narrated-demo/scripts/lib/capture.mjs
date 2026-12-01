@@ -3,7 +3,8 @@
 // Every scene has its own page and screencast, so switching scenes never disturbs another:
 //   app    the web app (the page `do` steps drive), with a visible pointer
 //   code   VS Code in the browser, from a private local server, read-only
-//   board  the chalkboard page
+//   board  Excalidraw layers sampled offline; no page or screencast
+//   clip   pre-rendered images/animations sampled offline
 //   diagram  the architecture diagram page
 //   text   the big-text page
 //   terminal  a terminal emulator page; real commands run off camera, their output plays on camera
@@ -18,7 +19,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { die, launch, sleep } from './common.mjs';
-import { BOARD_VIEWPORT, notesKit } from './board.mjs';
+import { notesKit } from './board.mjs';
+import { renderSketch, sketchItems } from './sketch.mjs';
+import { renderClips } from './clip.mjs';
 import { CLAY_FPS, clayParts, clayTimeline, renderClay } from './clay.mjs';
 import * as code from './code.mjs';
 import { DIAGRAM_VIEWPORT, diagramDef, diagramOp, diagramStage } from './diagram.mjs';
@@ -64,7 +67,7 @@ export const clayBudget = (step, line) => (line ? Math.max(900, line.ms - 150) :
  * lines: the voiced line for each step index (or null). scenes: each step's scene (null for cuts).
  * Returns a capture per recorded chapter.
  */
-export async function capture({ spec, chapters, lines, scenes, codeTargets = [], frameRoot, headed, boardUrl, diagramUrl, textUrl, terminalUrl, draft }) {
+export async function capture({ spec, chapters, lines, scenes, codeTargets = [], frameRoot, headed, fps = 30, diagramUrl, textUrl, terminalUrl, draft }) {
   const viewport = spec.viewport || { width: 1440, height: 900 };
   const scale = spec.scale ?? 2;
   // Headless Chrome's screencast ignores the emulated pixel ratio; this flag renders every page at
@@ -158,7 +161,7 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
     for (let tries = 0; tries < 40 && rec.frames.length < before + 2; tries++) { await nudge(stage.page); await sleep(60); }
   }
 
-  // Full-screen scenes (board, diagram, text) get their own context at their own size.
+  // Captured full-screen scenes (diagram, text) get their own context at their own size.
   const fullPage = async size => (await browser.newContext({ viewport: size, deviceScaleFactor: scale })).newPage();
 
   async function stageFor(name) {
@@ -166,12 +169,8 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
     let stage;
     if (name === 'app') {
       stage = { name, page };
-    } else if (name === 'board') {
-      if (!boardUrl) die('A chalkboard step needs the board page.');
-      const p = await fullPage(BOARD_VIEWPORT);
-      await p.goto(boardUrl);
-      await p.evaluate(() => window.board.ready);
-      stage = { name, page: p };
+    } else if (name === 'board' || name === 'clip') {
+      stage = { name, page: null };
     } else if (name === 'diagram') {
       const p = await fullPage(DIAGRAM_VIEWPORT);
       await p.goto(diagramUrl);
@@ -214,8 +213,6 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
         // The app is never frozen: its timers and requests may matter to the demo.
         if (active?.cdp && active.name !== 'app') await active.cdp.send('Page.setWebLifecycleState', { state: 'frozen' }).catch(() => {});
         if (stage.cdp && stage.name !== 'app') await stage.cdp.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
-        // The board starts empty at every chapter, and whenever the video comes back to it.
-        if (name === 'board') await stage.page.evaluate(() => window.board.clear(0));
         // Big text too: the last headline shouldn't flash up before the next one.
         if (name === 'text') await stage.page.evaluate(() => window.bigtext.clear(0));
         if (name === 'app' && page.url() === 'about:blank') {
@@ -250,7 +247,8 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
     rec.events.push({ t: now(), type: 'focus', kind, rect: { x: box.x, y: box.y, w: box.width ?? box.w, h: box.height ?? box.h } });
   };
   const visible = selector => page.locator(selector).filter({ visible: true }).first();
-  const kits = { light: notesKit(spec.annotations), dark: notesKit({ ...spec.annotations, surface: 'dark' }) };
+  const needsNotes = scenes.some(s => s === 'app' || s === 'code');
+  const kits = needsNotes ? { light: notesKit(spec.annotations), dark: notesKit({ ...spec.annotations, surface: 'dark' }) } : {};
   kits.code = /light/i.test(spec.code?.theme || '') ? kits.light : kits.dark; // notes in the editor match its theme
   let notesOn = null; // the page with notes drawn on it
   const arrived = async () => {
@@ -344,12 +342,6 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
   };
 
   // ---------- each step's own action, by scene ----------
-  async function boardAction(step, drawMs) {
-    const board = stages.board.page;
-    if (step.erase) await board.evaluate(ms => window.board.erase(ms), step.eraseMs ?? 900);
-    const ms = step.erase ? Math.max(600, drawMs - (step.eraseMs ?? 900)) : drawMs;
-    if (step.draw) await moving(() => board.evaluate(([list, time]) => window.board.draw(list, time), [step.draw, ms]));
-  }
   async function codeAction(step, line) {
     const stage = stages.code;
     const p = stage.page;
@@ -464,11 +456,20 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
         continue;
       }
 
+      // Pure illustrated chapters need no real-time playback or screencast at all.
+      if (ch.steps.every(({ index, step }) => ['board', 'clip'].includes(scenes[index]) && !step.do && !step.cut)) {
+        const cap = await offlineChapter({ spec, ch, lines, scenes, frameRoot, draft, fps, person });
+        person = cap.person;
+        results.push(cap);
+        scene = null;
+        continue;
+      }
+
       // Record.
       const dir = path.join(frameRoot, ch.key);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
-      rec = { dir, count: 0, frames: [], events: [], cues: [], segments: [], steps: [], motion: [], cuts: [], clay: [], writes: [], started: false };
+      rec = { dir, count: 0, frames: [], events: [], cues: [], segments: [], steps: [], motion: [], cuts: [], clay: [], board: [], clip: [], writes: [], started: false };
       const firstShown = ch.steps.find(({ index }) => scenes[index]);
       const first = firstShown ? scenes[firstShown.index] : scene || 'app';
       scene = null;
@@ -516,10 +517,10 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
         if (step.zoom === 'out') d.zoomOut();
 
         // Drawing, notes and clay share the line's time, so they end as the sentence does.
-        const shareMs = line ? Math.max(900, line.ms - 250) : step.ms ?? (step.diagram || step.text !== undefined || step.terminal !== undefined ? 2000 : 1200 * (step.draw?.length || 1));
+        const shareMs = line ? Math.max(900, line.ms - 250) : step.ms ?? (step.diagram || step.clip !== undefined || step.text !== undefined || step.terminal !== undefined ? 2000 : 1200 * (sketchItems(step).length || 1));
         const clayMs = want === 'clay' ? clayBudget(step, line) : 0;
         const action = (async () => {
-          if (want === 'board') await boardAction(step, shareMs);
+          if (want === 'board' || want === 'clip') await sleep(shareMs);
           if (want === 'terminal' && step.terminal !== undefined) {
             const p = stages.terminal.page;
             const entries = terminalEntries(step);
@@ -560,6 +561,7 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
         const acted = now();
         await sleep(step.pause ?? 450);
         if (want === 'clay') rec.clay.push({ index, start: startedAt, budget: clayMs, end: now() });
+        if (want === 'board' || want === 'clip') rec[want].push({ index, start: startedAt, budget: shareMs, end: now(), segment: rec.segments.at(-1).from });
         rec.steps.push({ index, start: startedAt, acted, end: now(), line: line ? { ms: line.ms, caption: line.caption } : null });
       }
       if (ch.last) await sleep(spec.tail ?? 1200);
@@ -569,6 +571,7 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
       await stopCast(active);
       await Promise.all(rec.writes);
       if (rec.clay.length) await clayFrames(rec, spec, draft);
+      await illustrationFrames(rec, spec, draft, fps);
       rec.diagramWarnings = diagramWarnings.filter(w => ch.steps.some(({ index }) => index === w.index));
       results.push({ chapter: ch, ...finish(rec, t0, end, viewport) });
       scene = shown;
@@ -579,6 +582,54 @@ export async function capture({ spec, chapters, lines, scenes, codeTargets = [],
     await sleep(200);
     await browser.close().catch(() => {});
     codeServer?.stop();
+  }
+}
+
+export const illustrationBudget = (step, line) => line ? Math.max(900, line.ms-250)
+  : step.ms ?? (step.clip !== undefined ? 2000 : 1200*Math.max(1, sketchItems(step).length));
+
+// A virtual clock makes sketch/clip-only chapters deterministic and faster than playback.
+async function offlineChapter({ spec, ch, lines, scenes, frameRoot, draft, fps, person }) {
+  const dir = path.join(frameRoot, ch.key);
+  fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const rec = { dir, frames: [], events: [], cues: [], segments: [], steps: [], motion: [], cuts: [], board: [], clip: [] };
+  let t = 0;
+  for (const { step, index } of ch.steps) {
+    const scene = scenes[index], line = lines[index], budget = illustrationBudget(step, line);
+    if (rec.segments.at(-1)?.scene !== scene) {
+      if (rec.segments.length) rec.segments.at(-1).to = t;
+      rec.segments.push({ scene, from: t });
+    }
+    const start = t, acted = t+Math.max(budget, line ? LEAD_MS+line.ms : 0);
+    t = acted+(step.pause ?? 450);
+    const who = step.persona ?? step.speaker;
+    if (who && who !== person) { person = who; rec.events.push({ t: start, type: 'persona', id: who, ms: line?.ms ?? 0 }); }
+    if (line) rec.cues.push({ ...line, start: start+LEAD_MS, end: start+LEAD_MS+line.ms, hidden: step.caption === false });
+    rec[scene].push({ index, start, budget, end: t, segment: rec.segments.at(-1).from });
+    rec.steps.push({ index, start, acted, end: t, line: line ? { ms: line.ms, caption: line.caption } : null });
+  }
+  if (ch.last) t += spec.tail ?? 1200;
+  rec.segments.at(-1).to = t;
+  await illustrationFrames(rec, spec, draft, fps);
+  return { chapter: ch, person, ...finish(rec, 0, t, spec.viewport || { width: 1440, height: 900 }) };
+}
+
+async function illustrationFrames(rec, spec, draft, fps) {
+  rec.illustrationWarnings = [];
+  if (rec.board.length) {
+    const rendered = await renderSketch({ spec, windows: rec.board, segments: rec.segments.filter(s => s.scene === 'board'), dir: rec.dir, draft, fps });
+    rec.frames.push(...rendered.frames); rec.illustrationWarnings.push(...rendered.warnings);
+  }
+  if (rec.clip.length) {
+    let playbackStart = 0, segment;
+    const windows = rec.clip.map((w, i) => {
+      const seg = rec.segments.find(s => s.scene === 'clip' && s.from === w.segment);
+      if (segment !== w.segment || spec.steps[w.index].clip !== undefined) playbackStart = w.start;
+      segment = w.segment;
+      return { ...w, offset: w.start-playbackStart, end: rec.clip[i+1]?.segment === w.segment ? rec.clip[i+1].start : seg.to };
+    });
+    const rendered = await renderClips({ spec, windows, dir: rec.dir, draft, fps });
+    rec.frames.push(...rendered.frames);
   }
 }
 
@@ -623,7 +674,7 @@ function finish(rec, t0, end, viewport) {
     steps: rec.steps.map(st => ({ ...st, start: shift(st.start), acted: shift(st.acted), end: shift(st.end) })),
     motion: rec.motion.filter(m => outside(m.from) && outside(m.to)).map(m => ({ from: shift(m.from), to: shift(m.to) })),
     cuts: cuts.length,
-    clayWarnings: [...(rec.clayWarnings || []), ...(rec.diagramWarnings || [])],
+    clayWarnings: [...(rec.clayWarnings || []), ...(rec.diagramWarnings || []), ...(rec.illustrationWarnings || [])],
     viewport,
   };
 }

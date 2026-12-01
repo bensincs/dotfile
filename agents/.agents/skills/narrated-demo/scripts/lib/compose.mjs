@@ -16,7 +16,7 @@ const DEFAULT_BACKGROUND = 'radial-gradient(1400px 800px at 18% -10%, rgb(0 210 
   + 'radial-gradient(1200px 700px at 100% 110%, rgb(80 120 255 / 10%), transparent 60%), linear-gradient(160deg, #111816, #090c0b)';
 const PALETTE = ['#3fe0c0', '#8fa8ff', '#f2c94c', '#ffa260', '#f5a3d0', '#9be38f'];
 // Scenes that fill the frame; the others (app, code) sit in a window.
-const FULL = new Set(['board', 'diagram', 'text', 'clay']);
+const FULL = new Set(['board', 'diagram', 'text', 'clay', 'clip']);
 
 const easeInOut = p => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 // Smootherstep: gentle at both ends, so camera moves start and settle without a jolt.
