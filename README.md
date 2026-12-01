@@ -57,8 +57,8 @@ It performs these steps:
 7. Install Azure CLI with `uv tool` if `az` is missing (macOS and Linux).
 8. Install the Rex CLI with its official installer if `rex` is missing (Linux only).
 9. Restore the Neovim plugin versions from `lazy-lock.json`.
-10. Set up Tailscale: open the macOS app or start the Linux system service and
-   connect, prompting for sign-in when needed.
+10. Set up Tailscale: open the macOS app if disconnected or start the Linux system
+    service. Connecting on Linux is manual.
 
 Rerunning bootstrap reapplies configuration and may upgrade packages. It does not
 back up or overwrite conflicting dotfiles, change your login shell, or install
@@ -318,9 +318,8 @@ requirements separately.
 
 ### Tailscale: private access between devices
 
-Run `./bootstrap.sh` on each device; no separate Tailscale setup commands are
-needed. The Brewfile selects the platform's package, and bootstrap handles startup
-and prompts for connection/sign-in when the device is not already connected.
+Run `./bootstrap.sh` on each device. The Brewfile selects the platform's package,
+and bootstrap handles startup. Connecting and signing in on Linux is a manual step.
 
 - **macOS (currently requires macOS 13+):** installs the official app and opens it
   if disconnected. Approve the VPN/network extension permissions and sign in.
@@ -329,9 +328,9 @@ and prompts for connection/sign-in when the device is not already connected.
   [Tailscale's migration guidance](https://tailscale.com/kb/1065/macos-variants)
   before running bootstrap instead of installing a second copy.
 - **Linux (systemd required):** installs the CLI/daemon and uses sudo to start
-  Homebrew's persistent system service. Bootstrap waits for the daemon, then runs
-  `tailscale up` if disconnected. Open the printed login URL to finish sign-in;
-  bootstrap waits for the connection. Do not also run a separate distro-managed
+  Homebrew's persistent system service. Bootstrap waits for the daemon but does
+  not run `tailscale up`. Connect manually with `sudo tailscale up` and open the
+  printed login URL to finish sign-in. Do not also run a separate distro-managed
   `tailscaled` service.
 
 Reruns leave an existing connection and its Tailscale preferences unchanged.

@@ -149,11 +149,6 @@ elif [ "$OS" = Linux ]; then
     fi
     sleep 1
   done
-
-  if ! tailscale status >/dev/null 2>&1; then
-    echo "▶ Connecting Tailscale. Open the login URL if prompted."
-    sudo "$(command -v tailscale)" up
-  fi
 fi
 
 echo "✅ Bootstrap complete"
