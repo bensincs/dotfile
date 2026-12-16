@@ -151,4 +151,11 @@ elif [ "$OS" = Linux ]; then
   done
 fi
 
+# ----------------------------
+# 9. UniFi Endpoint Desktop (Linux only)
+# ----------------------------
+if [ "$OS" = Linux ]; then
+  bash "$DOTFILES_DIR/scripts/install-unifi-endpoint.sh"
+fi
+
 echo "✅ Bootstrap complete"

@@ -12,7 +12,8 @@ Accounts, credentials, personal notes, and project-specific runtimes are separat
 - **macOS, Apple Silicon:** Homebrew at `/opt/homebrew`.
 - **macOS, Intel:** Homebrew at `/usr/local`.
 - **Linux:** Homebrew normally at `/home/linuxbrew/.linuxbrew`. The CLI setup is
-  shared; macOS applications are excluded. Debian/Ubuntu prerequisites are below.
+  shared; macOS applications are excluded. UniFi Endpoint Desktop is installed
+  separately on supported x86_64 Linux systems. Debian/Ubuntu prerequisites are below.
 - **Windows:** not supported. WSL is not separately validated.
 
 These are the intended targets, not a claim that every change has been tested on
@@ -59,6 +60,8 @@ It performs these steps:
 9. Restore the Neovim plugin versions from `lazy-lock.json`.
 10. Set up Tailscale: open the macOS app if disconnected or start the Linux system
     service. Connecting on Linux is manual.
+11. Install official UniFi Endpoint Desktop on supported x86_64 Linux systems if
+    its native package is not already installed (sudo required).
 
 Rerunning bootstrap reapplies configuration and may upgrade packages. It does not
 back up or overwrite conflicting dotfiles, change your login shell, or install
@@ -371,6 +374,35 @@ are not necessarily all authorized to access each other. No router port
 forwarding, exit node, or subnet router is needed for direct access between
 enrolled devices.
 
+### UniFi Endpoint Desktop (Linux)
+
+Bootstrap calls `scripts/install-unifi-endpoint.sh` on Linux. It downloads the
+latest stable official [UniFi Endpoint Desktop](https://www.ui.com/download/app/endpoint-desktop)
+package over HTTPS using Ubiquiti's release redirect endpoint, then installs with
+`sudo apt-get install -y` (DEB) or `sudo dnf install -y` / `sudo yum install -y`
+(RPM), allowing the native package manager to resolve dependencies. It requires
+`curl`, sudo access, and working distro repositories; dependency or download
+failures stop bootstrap. It does not add repositories or refresh package indexes.
+
+Only Linux x86_64 is supported. Other operating systems, architectures, and systems
+without these package managers are explicitly skipped. Distribution/version
+compatibility still depends on the vendor package and available dependencies.
+macOS setup is unchanged. An installed `unifi-endpoint` package is skipped, not
+upgraded; a removed DEB with only configuration files remaining is not skipped.
+
+The helper does not explicitly start/stop services, change network settings, or
+enroll devices. **The vendor package's installation scripts may install/start
+background components and make system changes.** Review the vendor requirements
+before running bootstrap. Open the desktop app in a graphical Linux session and
+complete sign-in/enrollment manually. Installing on a headless/SSH-only host does
+not provide a usable desktop GUI or complete enrollment.
+
+To run only this installer (it downloads and installs, not a dry run):
+
+```bash
+./scripts/install-unifi-endpoint.sh
+```
+
 ### Accounts and authentication
 
 These are manual, per-machine steps. Do not copy their tokens into the repo.
@@ -418,7 +450,7 @@ neither is stowed.
 | `starship/` | Prompt configuration |
 | `zsh/` | Shell startup files and executable `n`/`diffwatch` scripts |
 | `tools/` | Rust CLI workspace and committed dependency lockfile |
-| `scripts/` | Automatic source-build and safe executable installation |
+| `scripts/` | Rust source-build and native UniFi Endpoint installation helpers |
 
 Bootstrap stows every tool package except Kitty and Rex on Linux. The Cloudflare
 skills under `agents/.agents/skills/cloudflare-skills/` are vendored reference
@@ -476,6 +508,9 @@ material with their own `LICENSE`; do not edit them as part of routine machine s
 From the repository root:
 
 ```bash
+# Isolated UniFi Endpoint installer regression tests (no installation or network).
+python3 -m unittest discover -s tests -p 'test_install_unifi_endpoint.py'
+
 # Confirm dependency installation and interactive shell setup on this machine.
 brew bundle check --file=Brewfile
 zsh -ic 'command -v gh nvim pi az; print -r -- "History: $HISTFILE"'
