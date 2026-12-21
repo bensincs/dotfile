@@ -29,6 +29,11 @@ Be blunt, precise, and concise.
 - Do not invent requirements.
 - If something cannot be verified, say so plainly.
 
+## Git worktrees
+- Use `wt` for Git worktree management. Read the `wt` skill before creating, switching, or removing worktrees; if unavailable, stop and report it.
+- Default location: `~/worktrees/<repo>/<branch-with-slashes-replaced-by-hyphens>`, respecting `WT_ROOT`. Never choose an arbitrary directory, bypass `wt` with raw Git worktree mutations, or delete worktree directories manually unless explicitly instructed.
+- Do not create worktrees unless requested.
+
 ## Rex (terminal multiplexer)
 - Use Rex for requested agent, session, tab, and pane operations. Do not spawn agents or panes on your own.
 - Read the `rex` skill before using Rex. It loads the current guide from the installed CLI. If the skill is unavailable, run `rex skill show`.

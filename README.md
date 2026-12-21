@@ -132,6 +132,9 @@ Linux. Skills live at `~/.agents/skills/`, shared by Pi and other agents that
 support this location. This includes the former Pi-only skills and Rex's official
 skill. The Rex skill reads its guide from the installed Rex CLI; no separate
 skill installation is needed, but the CLI must be installed before using it.
+The shared `wt` skill documents worktree layout, CLI safety checks, and Rex tab
+behavior. Pi's global instructions require it before worktree changes and direct
+agents to use `wt` rather than arbitrary directories or raw Git mutations.
 
 Back up an existing `~/.agents/` directory before linking, following the recovery
 instructions below. When migrating from the old Pi-only layout, remove only the
